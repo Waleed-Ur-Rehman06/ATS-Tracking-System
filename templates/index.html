@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+
+{% block title %}ATS Tracking System{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-8 offset-md-2">
+        <div class="card shadow-lg p-4 mb-5 bg-white rounded">
+            <h3 class="text-center mb-4 text-primary">ATS Tracking System is your key to a job</h3>
+            <p class="text-center text-muted mb-4">Upload your resume and provide a job description to see how well you match!</p>
+
+            <form id="atsForm" enctype="multipart/form-data">
+                <div class="mb-3">
+                    <label for="job_description" class="form-label">Job Description: <span class="text-danger">*</span></label>
+                    <textarea class="form-control" id="job_description" name="job_description" rows="7" placeholder="Paste the job description here..." required></textarea>
+                </div>
+
+                <div class="mb-3">
+                    <label for="resume_upload" class="form-label">Upload your resume (PDF): <span class="text-danger">*</span></label>
+                    <input class="form-control" type="file" id="resume_upload" name="resume" accept=".pdf" required>
+                    <div id="fileStatus" class="form-text mt-2"></div>
+                </div>
+
+                <div class="d-grid gap-2 d-md-flex justify-content-md-center mt-4">
+                    <button type="button" class="btn btn-primary btn-lg" id="submit1" data-analysis-type="about_resume">
+                        <i class="bi bi-person-lines-fill"></i> Tell Me About the Resume
+                    </button>
+                    <button type="button" class="btn btn-success btn-lg" id="submit3" data-analysis-type="percentage_match">
+                        <i class="bi bi-bar-chart-fill"></i> Percentage Match
+                    </button>
+                </div>
+            </form>
+
+            <hr class="my-5">
+
+            <div id="loadingSpinner" class="text-center d-none">
+                <div class="spinner-border text-primary" role="status">
+                    <span class="visually-hidden">Loading...</span>
+                </div>
+                <p class="mt-2 text-muted">Analyzing your resume, please wait...</p>
+            </div>
+
+            <div id="responseContainer" class="mt-4 d-none">
+                <h3 class="text-center mb-3 text-secondary">Analysis Result:</h3>
+                <div id="geminiResponse" class="card card-body bg-light">
+                    </div>
+                <div id="errorMessage" class="alert alert-danger mt-3 d-none" role="alert">
+                    </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const atsForm = document.getElementById('atsForm');
+        const submitButtons = document.querySelectorAll('#submit1, #submit3');
+        const jobDescriptionInput = document.getElementById('job_description');
+        const resumeUploadInput = document.getElementById('resume_upload');
+        const fileStatus = document.getElementById('fileStatus');
+        const loadingSpinner = document.getElementById('loadingSpinner');
+        const responseContainer = document.getElementById('responseContainer');
+        const geminiResponse = document.getElementById('geminiResponse');
+        const errorMessageDiv = document.getElementById('errorMessage');
+
+        // Update file status on selection
+        resumeUploadInput.addEventListener('change', function() {
+            if (this.files.length > 0) {
+                fileStatus.textContent = `File selected: ${this.files[0].name}`;
+                fileStatus.classList.remove('text-danger');
+                fileStatus.classList.add('text-success');
+            } else {
+                fileStatus.textContent = 'No file uploaded.';
+                fileStatus.classList.remove('text-success');
+                fileStatus.classList.add('text-danger');
+            }
+        });
+
+        submitButtons.forEach(button => {
+            button.addEventListener('click', async function() {
+                // Clear previous results/errors
+                geminiResponse.innerHTML = '';
+                errorMessageDiv.classList.add('d-none');
+                responseContainer.classList.add('d-none');
+                loadingSpinner.classList.remove('d-none'); // Show spinner
+
+                const analysisType = this.dataset.analysisType; // 'about_resume' or 'percentage_match'
+
+                // Basic client-side validation
+                if (!jobDescriptionInput.value.trim()) {
+                    errorMessageDiv.textContent = "Please provide a job description.";
+                    errorMessageDiv.classList.remove('d-none');
+                    loadingSpinner.classList.add('d-none'); // Hide spinner
+                    return;
+                }
+                if (resumeUploadInput.files.length === 0) {
+                    errorMessageDiv.textContent = "Please upload your resume (PDF).";
+                    errorMessageDiv.classList.remove('d-none');
+                    loadingSpinner.classList.add('d-none'); // Hide spinner
+                    return;
+                }
+
+                const formData = new FormData();
+                formData.append('job_description', jobDescriptionInput.value);
+                formData.append('resume', resumeUploadInput.files[0]);
+                formData.append('analysis_type', analysisType);
+
+                try {
+                    const response = await fetch('/analyze_resume', {
+                        method: 'POST',
+                        body: formData
+                    });
+
+                    const data = await response.json();
+
+                    if (data.success) {
+                        geminiResponse.innerHTML = `<pre>${data.response}</pre>`; 
+                        responseContainer.classList.remove('d-none');
+                    } else {
+                        errorMessageDiv.textContent = data.error || "An unknown error occurred.";
+                        errorMessageDiv.classList.remove('d-none');
+                        responseContainer.classList.remove('d-none'); 
+                    }
+                } catch (error) {
+                    errorMessageDiv.textContent = `Network error or server unreachable: ${error.message}`;
+                    errorMessageDiv.classList.remove('d-none');
+                    responseContainer.classList.remove('d-none'); 
+                } finally {
+                    loadingSpinner.classList.add('d-none'); // Hide spinner
+                }
+            });
+        });
+    });
+</script>
+{% endblock %} 
+
+
